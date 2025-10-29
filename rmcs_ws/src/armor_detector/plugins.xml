@@ -1,0 +1,7 @@
+<library path="armor_detector">
+  <class name="armor_detector/ArmorDetectorNode" type="armor_detector::ArmorDetectorNode" base_class_type="rmcs_executor::Component">
+    <description>
+      Armor plate detection and tracking with Kalman filter prediction
+    </description>
+  </class>
+</library>

@@ -1,0 +1,37 @@
+/**:
+  ros__parameters:
+    # 相机参数
+    camera:
+      invert_image: false
+      exposure_time: 5000  # 曝光时间（微秒），建议范围: 1000-10000
+      gain: 10.0           # 增益，建议范围: 0-20
+      image_type: "bgr8"   # 图像类型: bgr8 (彩色) 或 mono8 (灰度)
+    
+    # ROS2话题
+    topics:
+      image: "/camera/image_raw"
+      detection_image: "/armor_detector/detection_image"
+    
+    # 检测参数
+    detection:
+      target_color: 0           # 目标颜色: 0-红色, 1-蓝色
+      red_threshold: 60        # 红色通道阈值（用于二值化）
+      blue_threshold: 100       # 蓝色通道阈值（用于二值化）
+      min_area: 10000.0         # 最小轮廓面积
+      max_area: 300000.0       # 最大轮廓面积
+      min_aspect_ratio: 1.0   # 最小长宽比
+      max_aspect_ratio: 5.0    # 最大长宽比
+      max_light_distance: 10000.0 # 两个灯条最大距离（超极限值以适应最大板灯条间距）
+      max_angle_diff: 60.0      # 两个灯条角度差最大值（极限增加容忍度）
+      max_height_ratio_diff: 10.0 # 两个灯条高度比差最大值（降低容忍度以提高检测精度）
+      # 二值化参数
+      binary_threshold: 128      # 固定二值化阈值
+      morph_kernel_size: 3       # 形态学操作核大小
+    
+    # 预测参数
+    prediction:
+      time_ahead: 1.0  # 预测时间（秒）
+    
+    # 显示参数
+    display:
+      enable: true  # 是否启用OpenCV窗口显示（WSL2环境设为false）

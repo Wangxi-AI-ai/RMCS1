@@ -1,0 +1,41 @@
+{
+  "configVersion": "1.0.0",
+  "layout": {
+    "direction": "row",
+    "first": {
+      "type": "Panel",
+      "config": {
+        "title": "原始图像",
+        "type": "Image",
+        "topicPath": "/camera/image_raw",
+        "synchronize": true,
+        "zoomMode": "fit"
+      }
+    },
+    "second": {
+      "type": "Panel",
+      "config": {
+        "title": "装甲板检测结果",
+        "type": "Image",
+        "topicPath": "/armor_detector/detection_image",
+        "synchronize": true,
+        "zoomMode": "fit"
+      }
+    },
+    "splitPercentage": 50
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "dataSources": [
+    {
+      "name": "ROS2",
+      "type": "ros2",
+      "url": "ws://localhost:9090"
+    }
+  ],
+  "panelsById": {},
+  "schemaVersion": 1
+}
