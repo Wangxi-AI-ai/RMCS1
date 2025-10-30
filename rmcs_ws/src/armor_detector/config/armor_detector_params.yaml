@@ -17,8 +17,8 @@
       target_color: 0           # 目标颜色: 0-红色, 1-蓝色
       red_threshold: 60        # 红色通道阈值（用于二值化）
       blue_threshold: 100       # 蓝色通道阈值（用于二值化）
-      min_area: 10000.0         # 最小轮廓面积
-      max_area: 300000.0       # 最大轮廓面积
+      min_area: 40000.0         # 最小轮廓面积
+      max_area: 400000.0       # 最大轮廓面积
       min_aspect_ratio: 1.0   # 最小长宽比
       max_aspect_ratio: 5.0    # 最大长宽比
       max_light_distance: 10000.0 # 两个灯条最大距离（超极限值以适应最大板灯条间距）

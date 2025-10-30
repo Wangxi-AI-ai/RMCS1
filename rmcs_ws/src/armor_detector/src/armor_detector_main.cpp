@@ -29,12 +29,10 @@ public:
         this->declare_parameter("detection.target_color", 0);
         this->declare_parameter("detection.red_threshold", 60);
         this->declare_parameter("detection.blue_threshold", 100);
-        this->declare_parameter("detection.min_area", 10000.0);
-        this->declare_parameter("detection.max_area", 100000.0);
+        this->declare_parameter("detection.min_area", 40000.0);
+        this->declare_parameter("detection.max_area", 400000.0);
         this->declare_parameter("detection.min_aspect_ratio", 1.5);
         this->declare_parameter("detection.max_aspect_ratio", 10.0);
-        this->declare_parameter("detection.binary_threshold", 128);
-        this->declare_parameter("detection.morph_kernel_size", 3);
         this->declare_parameter("prediction.time_ahead", 1.0);
         this->declare_parameter("display.enable", true);
         
@@ -54,8 +52,6 @@ public:
         image_pub_ = this->create_publisher<sensor_msgs::msg::Image>(image_topic_, 10);
         detection_image_pub_ = this->create_publisher<sensor_msgs::msg::Image>(detection_image_topic_, 10);
         
-        // 创建二值化图像发布器
-        binary_image_pub_ = this->create_publisher<sensor_msgs::msg::Image>("/armor_detector/binary_image", 10);
         
         // 启动相机线程
         running_ = true;
@@ -86,14 +82,11 @@ private:
         detection_params_.target_color = get_parameter("detection.target_color").as_int();
         detection_params_.red_threshold = 60;
         detection_params_.blue_threshold = get_parameter("detection.blue_threshold").as_int();
-        detection_params_.min_area = 10000.0;
-        detection_params_.max_area = 100000.0;
+        detection_params_.min_area = 40000.0;
+        detection_params_.max_area = 400000.0;
         detection_params_.min_aspect_ratio = 1.0;
         detection_params_.max_aspect_ratio = 5.0;
         
-        // 二值化阈值参数
-        binary_threshold_ = get_parameter("detection.binary_threshold").as_int();
-        morph_kernel_size_ = get_parameter("detection.morph_kernel_size").as_int();
         
         prediction_time_ = 1.0;
         enable_display_ = get_parameter("display.enable").as_bool();
@@ -136,19 +129,6 @@ private:
                 // 发布原始图像
                 publishImage(frame, image_pub_);
                 
-                // 生成高质量的二值化图像
-                cv::Mat binary = generateBinaryImage(frame);
-                
-                // 发布二值化图像
-                publishImage(binary, binary_image_pub_);
-                
-                // 显示原始和二值化图像窗口
-                if (enable_display_) {
-                    cv::imshow("Armor Detection", frame);
-                    cv::imshow("Binary Armor Detection", binary);
-                    cv::waitKey(1);
-                }
-                
                 // 处理原始图像（用于检测和跟踪）
                 processFrame(frame, timestamp);
                 
@@ -171,6 +151,14 @@ private:
                 }
                 
                 last_time = current_time;
+                
+                // 显示处理后的图像（包含检测结果）
+                if (enable_display_) {
+                    // 强制创建窗口
+                    cv::namedWindow("Armor Detection", cv::WINDOW_AUTOSIZE);
+                    cv::imshow("Armor Detection", frame);
+                    cv::waitKey(100);  // 增加延迟到100ms，让装甲板刷新更慢
+                }
                 
                 // 发布检测结果图像
                 publishImage(frame, detection_image_pub_);
@@ -276,7 +264,6 @@ private:
     
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr image_pub_;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr detection_image_pub_;
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr binary_image_pub_;
     
     std::string image_topic_;
     std::string detection_image_topic_;
@@ -284,33 +271,6 @@ private:
     double prediction_time_;
     bool enable_display_;
     
-    // 二值化参数
-    int binary_threshold_ = 128;
-    int morph_kernel_size_ = 3;
-    
-    cv::Mat generateBinaryImage(const cv::Mat& frame) {
-        cv::Mat gray, binary;
-        
-        // 转换为灰度图
-        if (frame.channels() == 3) {
-            cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
-        } else {
-            gray = frame.clone();
-        }
-        
-        // 使用固定阈值进行二值化
-        cv::threshold(gray, binary, binary_threshold_, 255, cv::THRESH_BINARY);
-        
-        // 可选：形态学操作去除噪声
-        if (morph_kernel_size_ > 0) {
-            cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT,
-                cv::Size(morph_kernel_size_, morph_kernel_size_));
-            cv::morphologyEx(binary, binary, cv::MORPH_CLOSE, kernel);
-            cv::morphologyEx(binary, binary, cv::MORPH_OPEN, kernel);
-        }
-        
-        return binary;
-    }
 };
 
 int main(int argc, char** argv) {

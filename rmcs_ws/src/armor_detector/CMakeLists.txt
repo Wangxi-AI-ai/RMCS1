@@ -23,9 +23,8 @@ include_directories(
   ${EIGEN3_INCLUDE_DIRS}
 )
 
-# Create library with all source files
+# Create library with all source files (except main)
 ament_auto_add_library(${PROJECT_NAME} SHARED
-  src/armor_detector_node.cpp
   src/armor_detector.cpp
   src/kalman_filter.cpp
 )
@@ -39,6 +38,7 @@ target_link_libraries(${PROJECT_NAME}
 add_executable(armor_detector_node
   src/armor_detector_main.cpp
   src/armor_detector.cpp
+  src/armor_detector_node.cpp
   src/kalman_filter.cpp
 )
 
@@ -50,6 +50,7 @@ ament_target_dependencies(armor_detector_node
   visualization_msgs
   cv_bridge
   hikcamera
+  rmcs_executor
 )
 
 target_link_libraries(armor_detector_node

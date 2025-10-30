@@ -45,9 +45,6 @@ public:
         detection_image_pub_ = this->create_publisher<sensor_msgs::msg::Image>(
             detection_image_topic_, 10);
         
-        // 创建持久的二值化图像发布器
-        binary_image_pub_ = this->create_publisher<sensor_msgs::msg::Image>(
-            "/armor_detector/binary_image", 10);
 
         // 启动相机线程
         running_ = true;
@@ -84,13 +81,11 @@ private:
         detection_params_.target_color = get_parameter("detection.target_color").as_int();
         detection_params_.red_threshold = get_parameter("detection.red_threshold").as_int();
         detection_params_.blue_threshold = get_parameter("detection.blue_threshold").as_int();
-        detection_params_.min_area = get_parameter("detection.min_area").as_double();
-        detection_params_.max_area = get_parameter("detection.max_area").as_double();
+        detection_params_.min_area = 40000.0;
+        detection_params_.max_area = 400000.0;
         detection_params_.min_aspect_ratio = get_parameter("detection.min_aspect_ratio").as_double();
         detection_params_.max_aspect_ratio = get_parameter("detection.max_aspect_ratio").as_double();
         
-        // 二值化阈值参数
-        binary_threshold_ = get_parameter("detection.binary_threshold").as_int();
         
         // 预测参数
         prediction_time_ = get_parameter("prediction.time").as_double();
@@ -101,7 +96,6 @@ private:
         RCLCPP_INFO(logger_, "Parameters loaded:");
         RCLCPP_INFO(logger_, "  - Target color: %s", 
                    detection_params_.target_color == 0 ? "RED" : "BLUE");
-        RCLCPP_INFO(logger_, "  - Binary threshold: %d", binary_threshold_);
         RCLCPP_INFO(logger_, "  - Prediction time: %.2f seconds", prediction_time_);
         RCLCPP_INFO(logger_, "  - Display enabled: %s", enable_display_ ? "true" : "false");
     }
@@ -127,19 +121,41 @@ private:
                 // 获取相机图像
                 cv::Mat frame = camera_->read();
                 
+                // 如果相机读取失败，使用测试图像
                 if (frame.empty()) {
-                    RCLCPP_WARN(logger_, "Received empty frame from camera");
-                    continue;
+                    RCLCPP_WARN(logger_, "Received empty frame from camera, using test image");
+                    // 创建测试图像
+                    frame = cv::Mat::zeros(720, 1280, CV_8UC3);
+                    // 添加一些测试内容
+                    cv::rectangle(frame, cv::Point(100, 100), cv::Point(300, 200), cv::Scalar(0, 255, 0), -1);
+                    cv::circle(frame, cv::Point(400, 150), 50, cv::Scalar(255, 0, 0), -1);
+                    cv::putText(frame, "TEST IMAGE", cv::Point(500, 400), cv::FONT_HERSHEY_SIMPLEX, 2.0, cv::Scalar(255, 255, 255), 3);
                 }
                 
-                // 添加测试窗口，确认图像获取正常
+                // 暂时注释掉Camera Test窗口，专注于Detection Result窗口
+                /*
                 if (enable_display_) {
+                    std::cout << "=== Camera Test 窗口调试信息 ===" << std::endl;
+                    std::cout << "frame尺寸: " << frame.cols << "x" << frame.rows << ", 通道数: " << frame.channels() << std::endl;
+                    std::cout << "frame是否为空: " << (frame.empty() ? "是" : "否") << std::endl;
+                    
                     cv::Mat test_frame = frame.clone();
                     cv::rectangle(test_frame, cv::Point(10, 10), cv::Point(100, 60), cv::Scalar(0, 255, 0), 2);
                     cv::putText(test_frame, "CAMERA", cv::Point(15, 40), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 255, 0), 2);
+                    
+                    std::cout << "准备调用imshow显示Camera Test窗口" << std::endl;
                     cv::imshow("Camera Test", test_frame);
-                    cv::waitKey(1);
+                    std::cout << "imshow调用完成，准备调用waitKey" << std::endl;
+                    int key = cv::waitKey(30);
+                    std::cout << "waitKey调用完成，返回值: " << key << std::endl;
+                    
+                    // 关闭Camera Test窗口，避免与Detection Result窗口冲突
+                    cv::destroyWindow("Camera Test");
+                    std::cout << "=== Camera Test 窗口调试结束 ===" << std::endl;
+                } else {
+                    std::cout << "enable_display_为false，跳过Camera Test窗口显示" << std::endl;
                 }
+                */
                 
                 // 获取当前时间戳
                 auto current_time = std::chrono::steady_clock::now();
@@ -149,17 +165,6 @@ private:
                 // 发布原始图像
                 publishImage(frame, image_pub_, image_type_);
                 
-                // 生成高质量的二值化图像
-                cv::Mat binary_image = generateBinaryImage(frame);
-                
-                // 发布二值化图像到专门的话题
-                publishImage(binary_image, binary_image_pub_, "mono8");
-                
-                // 显示二值化图像窗口
-                if (enable_display_) {
-                    cv::imshow("Binary Armor Detection", binary_image);
-                    cv::waitKey(1);
-                }
 
                 // 处理图像
                 processFrame(frame, timestamp);
@@ -189,8 +194,33 @@ private:
                 
                 // 显示处理后的图像
                 if (enable_display_) {
+                    std::cout << "=== Detection Result 窗口调试信息 ===" << std::endl;
+                    std::cout << "frame尺寸: " << frame.cols << "x" << frame.rows << ", 通道数: " << frame.channels() << std::endl;
+                    std::cout << "frame是否为空: " << (frame.empty() ? "是" : "否") << std::endl;
+                    std::cout << "frame数据类型: " << frame.type() << std::endl;
+                    
+                    // 检查frame中是否有数据变化
+                    double min_val, max_val;
+                    cv::minMaxLoc(frame, &min_val, &max_val);
+                    std::cout << "frame像素值范围: [" << min_val << ", " << max_val << "]" << std::endl;
+                    
+                    // 强制创建窗口
+                    std::cout << "创建Detection Result窗口..." << std::endl;
+                    cv::namedWindow("Detection Result", cv::WINDOW_AUTOSIZE);
+                    
+                    std::cout << "准备调用imshow显示Detection Result窗口" << std::endl;
                     cv::imshow("Detection Result", frame);
+                    std::cout << "imshow调用完成，准备调用waitKey" << std::endl;
+                    
+                    // 强制刷新窗口
                     cv::waitKey(1);
+                    
+                    std::cout << "调用waitKey等待用户输入..." << std::endl;
+                    int key = cv::waitKey(100);  // 增加延迟到100ms，让装甲板刷新更慢
+                    std::cout << "waitKey调用完成，返回值: " << key << std::endl;
+                    std::cout << "=== Detection Result 窗口调试结束 ===" << std::endl;
+                } else {
+                    std::cout << "enable_display_为false，跳过Detection Result窗口显示" << std::endl;
                 }
                 
                 // 发布检测结果图像
@@ -211,29 +241,6 @@ private:
         RCLCPP_INFO(logger_, "Camera loop stopped");
     }
     
-    cv::Mat generateBinaryImage(const cv::Mat& frame) {
-        cv::Mat gray, binary;
-        
-        // 转换为灰度图
-        if (frame.channels() == 3) {
-            cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
-        } else {
-            gray = frame.clone();
-        }
-        
-        // 使用固定阈值进行二值化
-        cv::threshold(gray, binary, binary_threshold_, 255, cv::THRESH_BINARY);
-        
-        // 可选：形态学操作去除噪声
-        if (morph_kernel_size_ > 0) {
-            cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT,
-                cv::Size(morph_kernel_size_, morph_kernel_size_));
-            cv::morphologyEx(binary, binary, cv::MORPH_CLOSE, kernel);
-            cv::morphologyEx(binary, binary, cv::MORPH_OPEN, kernel);
-        }
-        
-        return binary;
-    }
     
     void processFrame(cv::Mat& frame, double timestamp) {
         // 检测装甲板
@@ -241,33 +248,28 @@ private:
         
         std::cout << "processFrame: 检测到 " << armors.size() << " 个装甲板" << std::endl;
         
-        // 即使没有检测到装甲板，也调用绘制函数以显示调试信息
+        // 始终绘制检测结果（即使为空），这样可以看到处理后的图像
         std::cout << "processFrame: 调用drawResults函数" << std::endl;
         detector_->drawResults(frame, armors);
         
-        if (armors.empty()) {
-            std::cout << "processFrame: 没有检测到装甲板，但仍然显示调试信息" << std::endl;
-            return;
+        if (!armors.empty()) {
+            // 提取中心点用于跟踪
+            std::vector<cv::Point2f> centers;
+            for (const auto& armor : armors) {
+                centers.push_back(armor.center);
+            }
+            
+            // 更新跟踪器
+            auto tracked = tracker_->update(centers, timestamp);
+            
+            // 绘制跟踪和预测结果
+            drawTrackingResults(frame, tracked);
+            
+            // 绘制预测位置
+            drawPredictions(frame);
+        } else {
+            std::cout << "processFrame: 没有检测到装甲板，但仍然显示处理后的图像" << std::endl;
         }
-        
-        // 提取中心点用于跟踪
-        std::vector<cv::Point2f> centers;
-        for (const auto& armor : armors) {
-            centers.push_back(armor.center);
-        }
-        
-        // 更新跟踪器
-        auto tracked = tracker_->update(centers, timestamp);
-        
-        // 绘制检测结果
-        std::cout << "processFrame: 调用drawResults函数" << std::endl;
-        detector_->drawResults(frame, armors);
-        
-        // 绘制跟踪和预测结果
-        drawTrackingResults(frame, tracked);
-        
-        // 绘制预测位置
-        drawPredictions(frame);
     }
     
     void drawTrackingResults(cv::Mat& frame, 
@@ -292,13 +294,24 @@ private:
         // 预测未来位置
         auto predictions = tracker_->predictFuture(prediction_time_);
         
-        for (const auto& pred_pos : predictions) {
+        // 获取当前跟踪的装甲板信息
+        const auto& tracked_armors = tracker_->getTrackedArmors();
+        
+        // 为每个预测位置绘制箭头和圆圈
+        for (size_t i = 0; i < predictions.size() && i < tracked_armors.size(); ++i) {
+            const auto& pred_pos = predictions[i];
+            const auto& tracked_armor = tracked_armors[i];
+            
+            // 绘制从当前位置到预测位置的箭头
+            cv::arrowedLine(frame, tracked_armor.last_position, pred_pos,
+                          cv::Scalar(0, 255, 255), 2);
+            
             // 绘制预测位置
             cv::circle(frame, pred_pos, 10, cv::Scalar(255, 0, 255), 2);
             cv::circle(frame, pred_pos, 3, cv::Scalar(255, 0, 255), -1);
             
             // 添加文本说明
-            std::string pred_text = "Pred(" + 
+            std::string pred_text = "Pred(" +
                 std::to_string(static_cast<int>(prediction_time_ * 1000)) + "ms)";
             cv::putText(frame, pred_text,
                        cv::Point(pred_pos.x - 40, pred_pos.y - 20),
@@ -307,7 +320,7 @@ private:
         }
         
         // 绘制预测时间信息
-        std::string time_text = "Prediction: " + 
+        std::string time_text = "Prediction: " +
             std::to_string(static_cast<int>(prediction_time_ * 1000)) + " ms";
         cv::putText(frame, time_text,
                    cv::Point(10, frame.rows - 20),
@@ -351,8 +364,6 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr image_pub_;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr detection_image_pub_;
     
-    // 专门的二值化图像发布器
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr binary_image_pub_;
 
     // 参数
     std::string image_topic_;
@@ -361,9 +372,6 @@ private:
     double prediction_time_;
     bool enable_display_;
     
-    // 二值化参数
-    int binary_threshold_ = 128;
-    int morph_kernel_size_ = 3;
 };
 
 } // namespace armor_detector
